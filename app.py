@@ -32,35 +32,61 @@ def tree_dot(branches):
             d.append(f'x{n} [label="Mrittyu", fillcolor="#D9D9D9", fontsize=10]; {n} -> x{n} [style=dashed];')
     return "\n".join(d) + "}"
 
-def path_dot(steps):
-    d = ['digraph P {rankdir=BT; node [shape=box, style="rounded,filled", fillcolor="#A8D08D"]; edge [color="#7A5230", penwidth=3, arrowhead=none];']
-    for i, s in enumerate(steps):
-        d.append(f'n{i} [label="{s}"];')
-        if i: d.append(f"n{i-1} -> n{i};")
-    return "\n".join(d) + "}"
+# Protita choice: (ki hobe, porer option gulo)
+def end(msg): return (msg, {})
+def jobs(*names): return {n: end(f"Tumi {n} hote parbe.") for n in names}
+RETRY = {"Abar cheshta korbo": end("Poroborti sujog e prostuti niye abar porikkha, niyom o somoy dekhe nao."),
+         "Onno subject porbo": ("BSc ba onno degree.", jobs("Scientist", "Teacher", "BCS officer")),
+         "Skill shikhbo": ("Training niye kaj.", jobs("Freelancer", "Technician", "Uddokta"))}
+def admission(course, *names):
+    return (f"{course} admission test dite hobe.", {
+        "Chance pelam": (f"{course} porbe.", jobs(*names)),
+        "Chance holo na": ("Ek poth bondho, kintu gach shesh na.", RETRY)})
+START = ("SSC te kon group nibe?", {
+ "Science": ("HSC te ki korbe?", {
+   "Science, bhalo porashona": ("Ekhon kon dike jabe?", {
+       "Medical": admission("MBBS / BDS", "Doctor", "Dentist"),
+       "Engineering": admission("BSc Engineering", "Engineer"),
+       "Science / Geography": ("BSc porbe.", jobs("Researcher", "GIS analyst", "Teacher"))}),
+   "Porashona thik moto korbo na": ("Result kharap hote pare.", RETRY)}),
+ "Business": ("HSC er por BBA / Accounting.", jobs("Banker", "Accountant", "Manager", "Uddokta")),
+ "Humanities": ("HSC er por degree.", jobs("Lawyer", "Journalist", "Teacher", "BCS officer")),
+ "Porashona charbo, kaj shikhbo": ("Training ba ovigyota.", jobs("Electrician", "Driver", "Krishok", "Shilpi"))})
+
+def walk(path):
+    node, q = START, 'digraph P {rankdir=BT; bgcolor="#F3F8F1"; node [shape=box, style="rounded,filled", fontname="Arial"]; edge [color="#7A5230", arrowhead=none];'
+    q += 'n0 [label="Purbopurush > Baba-Ma > AMI", fillcolor="#F4C542"];'
+    for i in range(len(path) + 1):
+        options = node[1]
+        for k, name in enumerate(options):
+            chosen = i < len(path) and path[i] == name
+            nid = f"n{i+1}" if chosen else f"o{i}_{k}"
+            q += f'{nid} [label="{name}", fillcolor="{"#A8D08D" if chosen else "#E6E6E6"}"]; n{i} -> {nid} [penwidth={6 if chosen else 1}];'
+        if i < len(path):
+            node = options[path[i]]
+    if not node[1]:
+        q += f'd [label="Mrittyu", fillcolor="#BBBBBB"]; n{len(path)} -> d [style=dashed];'
+    return node, q + "}"
 
 st.title("🌳 Jibon Brikkho")
-st.write("Root e purbopurush, majhe ami, ar protita decision e notun branch.")
-full, choice = st.tabs(["Shob pesha", "Amar decision"])
+st.write("Poth bechhe nao, dekho ki hoy.")
+choice, full = st.tabs(["Amar poth", "Shob pesha"])
+
+with choice:
+    path = st.session_state.setdefault("path", [])
+    node, dot = walk(path)
+    msg, options = node
+    st.subheader(msg)
+    for name in options:
+        st.button(name, key=f"{len(path)}_{name}", on_click=path.append, args=(name,))
+    if not options:
+        st.success("Ei branch er porer kotha tomar porisrom o sujog er upor. Sheshe mrittyu, sob branch e constant.")
+    if path:
+        st.button("Ek dhap pichone", on_click=path.pop)
+        st.button("Shuru theke", on_click=path.clear)
+    st.graphviz_chart(dot, width="stretch")
 
 with full:
     pick = st.selectbox("Kon branch dekhbe?", ["Puro gach"] + list(TREE))
     shown = list(TREE) if pick == "Puro gach" else [pick]
     st.graphviz_chart(tree_dot(shown), width="content" if pick == "Puro gach" else "stretch")
-    st.caption("Boro gach ta pashe scroll kore ba fullscreen e dekho.")
-
-with choice:
-    st.subheader("Ami ki doctor hobo?")
-    ssc = st.radio("SSC te kon group?", ["Science", "Business", "Humanities"])
-    hsc = st.radio("HSC te kon group?", ["Science (Biology shoho)", "Onno group"])
-    study = st.radio("Bhalo kore porashona?", ["Hae", "Na"])
-    exam = st.radio("Medical admission test", ["Pass o chance", "Chance hoyni"])
-    steps = ["Ami", f"SSC: {ssc}", f"HSC: {hsc}"]
-    ok = ssc == "Science" and hsc.startswith("Science") and study == "Hae" and exam == "Pass o chance"
-    steps += ["MBBS / BDS", "Doctor"] if ok else ["Onno branch"]
-    steps.append("Mrittyu")
-    st.graphviz_chart(path_dot(steps))
-    if ok:
-        st.success("Doctor howar poth khola.")
-    else:
-        st.info("Ei poth e doctor hocche na, kintu onno onek branch khola ache.")
